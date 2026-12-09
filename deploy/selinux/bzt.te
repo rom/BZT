@@ -1,0 +1,79 @@
+policy_module(bzt, 1.0.0)
+
+########################################
+#
+# Declarations
+#
+
+## The game server process.
+type bzt_t;
+type bzt_exec_t;
+init_daemon_domain(bzt_t, bzt_exec_t)
+
+## /etc/bzt: configuration (read only).
+type bzt_etc_t;
+files_config_file(bzt_etc_t)
+
+## /etc/bzt/tls: certificate and key (read only).
+type bzt_cert_t;
+miscfiles_cert_type(bzt_cert_t)
+
+## /var/lib/bzt: high scores and the round secret (read/write).
+type bzt_var_lib_t;
+files_type(bzt_var_lib_t)
+
+## /var/lib/bzt-acme: ACME http-01 challenges written by certbot.
+type bzt_acme_t;
+files_type(bzt_acme_t)
+
+## The game port(s), e.g. 8080 and 8443 (semanage port -a -t bzt_port_t).
+type bzt_port_t;
+corenet_port(bzt_port_t)
+
+########################################
+#
+# Local policy
+#
+
+# Own process: limits, capabilities while dropping them, signals.
+allow bzt_t self:process { signal_perms getsched setrlimit getcap setcap };
+# Only used when started as root (switch user, chown the data directory,
+# drop the bounding set); systemd starts it as "bzt" and these are unused.
+allow bzt_t self:capability { setuid setgid setpcap chown fowner net_bind_service };
+dontaudit bzt_t self:capability { dac_override dac_read_search sys_admin };
+
+allow bzt_t self:fifo_file rw_fifo_file_perms;
+allow bzt_t self:unix_stream_socket create_stream_socket_perms;
+allow bzt_t self:unix_dgram_socket create_socket_perms;
+allow bzt_t self:tcp_socket { accept listen create_stream_socket_perms };
+
+# Listening: the bzt ports and, for direct 80/443, the http ports.
+corenet_tcp_bind_generic_node(bzt_t)
+allow bzt_t bzt_port_t:tcp_socket name_bind;
+corenet_tcp_bind_http_port(bzt_t)
+# It never connects anywhere.
+dontaudit bzt_t port_type:tcp_socket name_connect;
+
+# Files.
+read_files_pattern(bzt_t, bzt_etc_t, bzt_etc_t)
+list_dirs_pattern(bzt_t, bzt_etc_t, bzt_etc_t)
+read_files_pattern(bzt_t, bzt_cert_t, bzt_cert_t)
+read_lnk_files_pattern(bzt_t, bzt_cert_t, bzt_cert_t)
+list_dirs_pattern(bzt_t, bzt_cert_t, bzt_cert_t)
+miscfiles_read_generic_certs(bzt_t)
+manage_files_pattern(bzt_t, bzt_var_lib_t, bzt_var_lib_t)
+manage_dirs_pattern(bzt_t, bzt_var_lib_t, bzt_var_lib_t)
+files_search_var_lib(bzt_t)
+read_files_pattern(bzt_t, bzt_acme_t, bzt_acme_t)
+list_dirs_pattern(bzt_t, bzt_acme_t, bzt_acme_t)
+
+# Run-time needs of a Go program.
+kernel_read_system_state(bzt_t)
+kernel_read_kernel_sysctls(bzt_t)
+kernel_read_vm_sysctls(bzt_t)
+dev_read_urand(bzt_t)
+dev_read_rand(bzt_t)
+dev_read_sysfs(bzt_t)
+miscfiles_read_localization(bzt_t)
+auth_read_passwd(bzt_t)
+logging_send_syslog_msg(bzt_t)

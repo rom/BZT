@@ -1,0 +1,7 @@
+[Unit]
+Description=Reload the BZT TLS certificate
+After=bzt.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl reload --no-block bzt.service

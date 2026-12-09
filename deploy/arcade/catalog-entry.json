@@ -1,0 +1,30 @@
+{
+  "id": "bzt",
+  "title": "BZT",
+  "tagline": "Vector tanks, first person",
+  "description": "Command a tank through its periscope across twelve wireframe sectors: radar, weaving missiles, saucers, Goliath bosses, per-sector music and six difficulties from Super Easy to Insane.",
+  "genre": "3D shooter",
+  "color": "#4ff7ff",
+  "cover": "bzt.jpg",
+  "players": "1",
+  "tags": ["3D vector", "12 sectors", "6 difficulties", "gamepad"],
+  "command": "bzt",
+  "args": ["-listen", "{address}", "-port", "{port}", "-data-dir", "{data}", "-trusted-proxies", "127.0.0.1/32,::1/128"],
+  "healthPath": "/healthz",
+  "nativeGamepad": true,
+  "highScores": {
+    "paths": ["/api/scores?difficulty=all"],
+    "list": "scores", "name": "name", "score": "score", "date": "date", "detail": "difficulty",
+    "submitPath": "/api/scores"
+  },
+  "controls": [
+    { "keys": "W S / ↑ ↓", "action": "Drive, reverse" },
+    { "keys": "A D / ← →", "action": "Turn" },
+    { "keys": "Space", "action": "Fire" },
+    { "keys": "R", "action": "Radar range" },
+    { "keys": "Esc / P", "action": "Pause" },
+    { "keys": "M", "action": "Music on/off" }
+  ],
+  "keys": { "up": "ArrowUp", "down": "ArrowDown", "left": "ArrowLeft", "right": "ArrowRight", "a": "Space", "b": "KeyR", "x": "KeyM", "start": "KeyP", "select": "Escape" },
+  "source": { "repo": "https://github.com/rom/BZT", "build": "make build", "install": ["bin/bzt:bzt"] }
+}

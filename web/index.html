@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>BZT: Vector Tank Assault</title>
+  <meta name="description" content="First-person vector tank battles in your browser: twelve sectors, radar, missiles, bosses and six difficulties.">
+  <meta name="theme-color" content="#02040a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" href="/fonts/orbitron-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <div id="app" class="booting">
+    <canvas id="view" aria-label="Battlefield"></canvas>
+    <div id="scan" aria-hidden="true"></div>
+    <div id="vignette" aria-hidden="true"></div>
+
+    <header id="hud" class="hidden">
+      <div class="hud-l">
+        <div class="hud-k">Score</div>
+        <div id="hud-score" class="hud-v">0</div>
+        <div class="hud-k small">Best <span id="hud-best">0</span></div>
+      </div>
+      <div class="hud-r">
+        <div id="hud-level" class="hud-k">Sector 1</div>
+        <div class="hud-targets"><span class="hud-k">Targets</span> <span id="hud-targets" class="hud-v sm">0/0</span></div>
+        <div id="hud-lives" class="lives" aria-label="Tanks left"></div>
+        <div id="hud-power" class="power"></div>
+      </div>
+      <div class="hud-buttons">
+        <button id="btn-music" class="icon-btn" type="button" title="Music on/off (M)" aria-label="Music on or off">♪</button>
+        <button id="btn-pause" class="icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause">❚❚</button>
+      </div>
+    </header>
+    <div id="status" class="status" aria-live="polite"></div>
+    <div id="popups" aria-hidden="true"></div>
+    <div id="boss-bar" class="boss-bar hidden"><span>GOLIATH</span><div><i id="boss-fill"></i></div></div>
+
+    <div id="touch" class="hidden" aria-hidden="true">
+      <div class="t-stick-zone"><div class="t-stick"><div class="t-knob"></div></div><span class="t-hint">DRIVE</span></div>
+      <button class="t-fire" type="button">FIRE</button>
+    </div>
+
+    <section id="banner" class="banner hidden" aria-live="polite">
+      <div class="b-kicker" id="banner-kicker">Sector 1</div>
+      <div class="b-title" id="banner-title"></div>
+      <div class="b-sub" id="banner-sub"></div>
+      <div class="b-tip" id="banner-tip"></div>
+    </section>
+
+    <section id="title" class="screen" aria-label="Main menu">
+      <div class="logo">
+        <div class="logo-mark" aria-hidden="true">BZT</div>
+        <h1>BZT<span>Vector Tank Assault</span></h1>
+      </div>
+      <div class="diff" id="diff-picker" role="radiogroup" aria-label="Difficulty"></div>
+      <p class="diff-blurb" id="diff-blurb"></p>
+      <nav class="menu">
+        <button class="btn primary big" type="button" data-action="play">▶ Start battle</button>
+        <button class="btn" type="button" data-action="levels">Sectors</button>
+        <button class="btn" type="button" data-action="scores">Top 10</button>
+        <button class="btn" type="button" data-action="settings">Settings</button>
+        <button class="btn" type="button" data-action="help">How to play</button>
+      </nav>
+      <footer class="foot"><span id="title-best"></span><span id="title-version"></span></footer>
+    </section>
+
+    <section id="levels" class="screen panel" aria-label="Choose a sector">
+      <h2>Choose a sector</h2>
+      <p class="sub" id="levels-sub"></p>
+      <div id="level-grid" class="level-grid"></div>
+      <div class="panel-foot"><button class="btn" type="button" data-action="back">← Back</button></div>
+    </section>
+
+    <section id="scores" class="screen panel" aria-label="Top 10">
+      <h2>Top 10</h2>
+      <div class="tabs" id="score-tabs" role="tablist"></div>
+      <div class="table-wrap"><table id="score-table" class="score-table"></table></div>
+      <div class="panel-foot"><button class="btn" type="button" data-action="back">← Back</button></div>
+    </section>
+
+    <section id="settings" class="screen panel wide" aria-label="Settings">
+      <h2>Settings</h2>
+      <div class="tabs" id="settings-tabs" role="tablist">
+        <button class="tab" type="button" data-tab="controls">Controls</button>
+        <button class="tab" type="button" data-tab="look">Look</button>
+        <button class="tab" type="button" data-tab="sound">Sound</button>
+        <button class="tab" type="button" data-tab="game">Game</button>
+      </div>
+      <div id="settings-body" class="settings-body"></div>
+      <div class="panel-foot"><button class="btn" type="button" data-action="back">← Back</button></div>
+    </section>
+
+    <section id="help" class="screen panel" aria-label="How to play">
+      <h2>How to play</h2>
+      <div id="help-body" class="help-body"></div>
+      <div class="panel-foot"><button class="btn" type="button" data-action="back">← Back</button></div>
+    </section>
+
+    <section id="pause" class="screen panel narrow" aria-label="Paused">
+      <h2>Paused</h2>
+      <p class="sub" id="pause-sub"></p>
+      <nav class="menu">
+        <button class="btn primary" type="button" data-action="resume">▶ Resume</button>
+        <button class="btn" type="button" data-action="restart">Restart sector</button>
+        <button class="btn" type="button" data-action="settings">Settings</button>
+        <button class="btn" type="button" data-action="quit">Quit to title</button>
+      </nav>
+    </section>
+
+    <section id="card" class="screen panel narrow" role="dialog" aria-modal="true" aria-labelledby="card-title">
+      <h2 id="card-title"></h2>
+      <div id="card-body"></div>
+      <nav class="menu" id="card-buttons"></nav>
+    </section>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div id="fps" class="fps hidden"></div>
+    <div id="rotate" class="rotate-hint hidden">Turn your device sideways for a wider view</div>
+  </div>
+  <noscript><p class="noscript">BZT needs JavaScript.</p></noscript>
+</body>
+</html>
