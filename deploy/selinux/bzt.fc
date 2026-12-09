@@ -1,0 +1,8 @@
+/usr/local/bin/bzt		--	gen_context(system_u:object_r:bzt_exec_t,s0)
+/usr/bin/bzt			--	gen_context(system_u:object_r:bzt_exec_t,s0)
+
+/etc/bzt(/.*)?			gen_context(system_u:object_r:bzt_etc_t,s0)
+/etc/bzt/tls(/.*)?			gen_context(system_u:object_r:bzt_cert_t,s0)
+
+/var/lib/bzt(/.*)?			gen_context(system_u:object_r:bzt_var_lib_t,s0)
+/var/lib/bzt-acme(/.*)?		gen_context(system_u:object_r:bzt_acme_t,s0)

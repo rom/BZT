@@ -1,0 +1,13 @@
+# Reloads bzt.service (SIGHUP) as soon as the certificate files change,
+# e.g. after a Let's Encrypt renewal. The server also checks the files
+# itself every tls.reloadInterval, so this unit is optional.
+[Unit]
+Description=Watch the BZT TLS certificate
+
+[Path]
+PathChanged=/etc/bzt/tls/fullchain.pem
+PathChanged=/etc/bzt/tls/privkey.pem
+Unit=bzt-certs-reload.service
+
+[Install]
+WantedBy=multi-user.target
