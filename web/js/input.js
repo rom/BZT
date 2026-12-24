@@ -35,6 +35,7 @@ export class Input {
 
   key(e, isDown) {
     const t = e.target;
+    if (t && t.closest && t.closest('#lang-flags')) return; // the language flags handle their own keys
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') && t.type !== 'range' && t.type !== 'checkbox') return;
     if (this.capture && isDown) {
       e.preventDefault();

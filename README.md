@@ -55,6 +55,8 @@ static, hardened **Go** binary serves it and keeps the Top 10.
   seven themes plus custom colours, quality presets with automatic
   downgrade, glow, field of view, see-through wireframes, scanlines,
   volumes.
+* **English and Swedish**: follows the browser, or pick a flag in the top
+  right corner.
 * **Responsive**: desktop, tablets and phones in landscape or portrait,
   notch-safe, installable as a web app.
 * **Go server**: one static binary with the client embedded; configure it

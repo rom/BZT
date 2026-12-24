@@ -2,6 +2,8 @@
 // themes replace it everywhere. Custom colours from the settings are laid
 // over whatever theme is active.
 
+import { N_ } from './i18n.js';
+
 const P = (o) => ({
   sky: ['#02040a', '#071225', '#10294a'],
   ground: ['#06121c', '#010306'],
@@ -86,7 +88,7 @@ export const PALETTES = {
 // Fixed themes, chosen in the settings.
 export const THEMES = {
   vector: {
-    label: 'Vector green', swatch: ['#000', '#36ff6a'],
+    label: N_('Vector green'), swatch: ['#000', '#36ff6a'],
     pal: P({
       sky: ['#000000', '#000000', '#001a08'], ground: ['#000a03', '#000000'],
       horizon: '#36ff6a', horizonFar: '#0f6a26', horizonFill: '#000000', grid: '#0b4a1a',
@@ -96,7 +98,7 @@ export const THEMES = {
     }),
   },
   amber: {
-    label: 'Amber phosphor', swatch: ['#100800', '#ffb000'],
+    label: N_('Amber phosphor'), swatch: ['#100800', '#ffb000'],
     pal: P({
       sky: ['#000000', '#080400', '#1c0e00'], ground: ['#0c0600', '#000000'],
       horizon: '#ffb000', horizonFar: '#6a4600', horizonFill: '#000000', grid: '#4a3000',
@@ -106,7 +108,7 @@ export const THEMES = {
     }),
   },
   arctic: {
-    label: 'Arctic', swatch: ['#021022', '#8ff0ff'],
+    label: N_('Arctic'), swatch: ['#021022', '#8ff0ff'],
     pal: P({
       sky: ['#010812', '#04203a', '#0c4a6a'], ground: ['#062236', '#01070c'],
       horizon: '#8ff0ff', horizonFar: '#2a6a8a', horizonFill: '#041420', grid: '#1e6a8a',
@@ -114,11 +116,11 @@ export const THEMES = {
     }),
   },
   synthwave: {
-    label: 'Synthwave', swatch: ['#1a0030', '#ff4fd8'],
+    label: N_('Synthwave'), swatch: ['#1a0030', '#ff4fd8'],
     pal: PALETTES.neon,
   },
   crimson: {
-    label: 'Crimson', swatch: ['#140004', '#ff3355'],
+    label: N_('Crimson'), swatch: ['#140004', '#ff3355'],
     pal: P({
       sky: ['#000000', '#0e0003', '#2a0008'], ground: ['#120004', '#000000'],
       horizon: '#ff3355', horizonFar: '#6a0a1a', horizonFill: '#050001', grid: '#5a0a1a',
@@ -127,7 +129,7 @@ export const THEMES = {
     }),
   },
   mono: {
-    label: 'Monochrome', swatch: ['#000', '#fff'],
+    label: N_('Monochrome'), swatch: ['#000', '#fff'],
     pal: P({
       sky: ['#000000', '#050505', '#141414'], ground: ['#0a0a0a', '#000000'],
       horizon: '#ffffff', horizonFar: '#555555', horizonFill: '#000000', grid: '#333333',
@@ -137,7 +139,7 @@ export const THEMES = {
     }),
   },
   contrast: {
-    label: 'High contrast', swatch: ['#000', '#ffff00'],
+    label: N_('High contrast'), swatch: ['#000', '#ffff00'],
     pal: P({
       sky: ['#000000', '#000000', '#000000'], ground: ['#000000', '#000000'],
       horizon: '#ffffff', horizonFar: '#888888', horizonFill: '#000000', grid: '#444444',
