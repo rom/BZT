@@ -1,6 +1,7 @@
 // Draws a frame: sky, panorama, ground, the 3D scene, weather, bloom and the
 // canvas part of the HUD (sights, radar, compass, cracked glass).
 
+import { N_, t } from './i18n.js';
 import { Camera, FrameList, TAU, WORLD, wrap, angDiff, clamp, smoothstep, rotMatrix } from './engine3d.js';
 import { MODELS, SIZES } from './models.js';
 import { ENEMY, PLAYER } from './game.js';
@@ -1087,7 +1088,7 @@ export class Renderer {
     ctx.fillStyle = rgba(pal.hud, 0.9);
     ctx.lineWidth = u;
     ctx.beginPath();
-    const names = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const names = [N_('N'), N_('NE'), N_('E'), N_('SE'), N_('S'), N_('SW'), N_('W'), N_('NW')];
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * TAU;
       const d = angDiff(yaw, a);
@@ -1097,7 +1098,7 @@ export class Renderer {
       ctx.moveTo(x, y); ctx.lineTo(x, y + (major ? 6 : 3) * u);
       if (major) {
         ctx.globalAlpha = 1 - Math.abs(d) / (span / 2);
-        ctx.fillText(names[i / 3], x, y + 8 * u);
+        ctx.fillText(t(names[i / 3]), x, y + 8 * u);
         ctx.globalAlpha = 1;
       }
     }

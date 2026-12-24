@@ -12,6 +12,8 @@ import { DIFFICULTIES, difficulty } from './difficulty.js';
 import { THEMES, PALETTES, paletteFor, rgba } from './themes.js';
 import * as store from './settings.js';
 import { wrap, angDiff, heading, clamp } from './engine3d.js';
+import { t, N_, pickLang, setLang, liveText, locale, onLang } from './i18n.js';
+import { mountFlags, showFlags } from './flags.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -19,7 +21,7 @@ const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
+    else if (k === 'text') typeof v === 'function' ? liveText(e, v) : (e.textContent = v);
     else if (k === 'style') e.style.cssText = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (v !== false && v !== null && v !== undefined) e.setAttribute(k, v === true ? '' : v);
@@ -27,7 +29,7 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const c of kids) if (c !== null && c !== undefined) e.append(c);
   return e;
 };
-const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const fmt = (n) => Math.round(n).toLocaleString(locale());
 
 const app = $('#app');
 const STEP = 1 / 120;
@@ -68,8 +70,10 @@ const st = {
 // --- start-up ------------------------------------------------------------------------------
 
 async function boot() {
+  setLang(pickLang(store.load().lang)); // before the page is filled in
   try { cfg = { ...cfg, ...(await api.config()) }; } catch { online = false; }
   S = store.load(cfg);
+  mountFlags((code) => { S.lang = code; store.save(S); });
   st.diff = cfg.difficulties.includes(S.difficulty) ? S.difficulty : cfg.defaultDifficulty;
   renderer = new Renderer($('#view'));
   renderer.safeTop = safeTop();
@@ -83,6 +87,7 @@ async function boot() {
   applySettings(false);
   buildTitle();
   wireButtons();
+  onLang(refreshTexts);
   newDemo(1);
   showScreen('title');
   $('#title-version').textContent = cfg.version ? 'v' + cfg.version : '';
@@ -101,7 +106,25 @@ async function boot() {
   window.addEventListener('keydown', unlock, true);
   app.classList.remove('booting');
   requestAnimationFrame(frame);
-  if (!online) toast('Offline: playing without the high score server.');
+  if (!online) toast(t('Offline: playing without the high score server.'));
+}
+
+/** Writes the generated text of the screens again after a language change. */
+function refreshTexts() {
+  const at = focusables().indexOf(document.activeElement);
+  buildTitle();
+  if (st.screen === 'levels') buildLevels();
+  if (st.screen === 'scores') showScores(...st.shown);
+  if (st.screen === 'help') buildHelp();
+  if (st.screen === 'settings') {
+    input.capture = null;
+    buildSettings(st.tab);
+  }
+  if (st.game) pauseSub();
+  const name = $('#card input');
+  if (name) nameHint(name);
+  st.hud = {};
+  if (at >= 0) focusables()[at]?.focus({ preventScroll: true });
 }
 
 function safeTop() {
@@ -171,6 +194,8 @@ function touchWanted() {
 
 function updateTouch() {
   $('#touch').classList.toggle('hidden', !(st.mode === 'play' && touchWanted()));
+  showFlags(st.mode !== 'play');
+  app.classList.toggle('flags-on', st.mode !== 'play');
   updateRotateHint();
 }
 
@@ -227,7 +252,7 @@ function toggleMusic() {
   S.music = !S.music;
   sound.unlock();
   applySettings();
-  toast(S.music ? 'Music on' : 'Music off');
+  toast(S.music ? t('Music on') : t('Music off'));
 }
 
 function buildTitle() {
@@ -236,7 +261,7 @@ function buildTitle() {
   for (const d of DIFFICULTIES) {
     if (!cfg.difficulties.includes(d.id)) continue;
     picker.append(el('button', {
-      type: 'button', role: 'radio', 'aria-checked': String(d.id === st.diff), 'data-diff': d.id, text: d.label,
+      type: 'button', role: 'radio', 'aria-checked': String(d.id === st.diff), 'data-diff': d.id, text: t(d.label),
       onclick: () => { setDifficulty(d.id); sound.play('uiMove'); },
     }));
   }
@@ -246,14 +271,14 @@ function buildTitle() {
 function setDifficulty(id, save = true) {
   st.diff = id;
   for (const b of $$('#diff-picker button')) b.setAttribute('aria-checked', String(b.dataset.diff === id));
-  $('#diff-blurb').textContent = difficulty(id).blurb;
+  $('#diff-blurb').textContent = t(difficulty(id).blurb);
   updateTitleBest();
   if (save) { S.difficulty = id; store.save(S); }
 }
 
 function updateTitleBest() {
   const b = st.best[st.diff];
-  $('#title-best').textContent = b ? `Best on ${difficulty(st.diff).label}: ${fmt(b.score)} · ${b.name}` : '';
+  $('#title-best').textContent = b ? t('Best on {difficulty}: {score} · {name}', { difficulty: t(difficulty(st.diff).label), score: fmt(b.score), name: b.name }) : '';
 }
 
 async function refreshBest() {
@@ -269,7 +294,7 @@ async function refreshBest() {
 function buildLevels() {
   const prog = store.loadProgress();
   const max = cfg.unlockAll ? LEVEL_COUNT : Math.max(1, prog[st.diff] || 1);
-  $('#levels-sub').textContent = `${difficulty(st.diff).label} · ${Math.min(max, LEVEL_COUNT)} of ${LEVEL_COUNT} sectors open. Clear a sector to open the next.`;
+  $('#levels-sub').textContent = `${t(difficulty(st.diff).label)} · ${t('{n} of {total} sectors open. Clear a sector to open the next.', { n: Math.min(max, LEVEL_COUNT), total: LEVEL_COUNT })}`;
   const grid = $('#level-grid');
   grid.textContent = '';
   for (const L of LEVELS) {
@@ -279,7 +304,7 @@ function buildLevels() {
       type: 'button', class: 'lvl' + (L.boss ? ' boss' : ''), disabled: locked,
       style: `--c1:${pal.horizon};--c2:${pal.line}`,
       onclick: () => startGame(L.id),
-    }, el('b', { text: String(L.id).padStart(2, '0') }), el('span', { text: L.name }), el('small', { text: locked ? 'Locked' : L.sub.split('·')[1]?.trim() || '' }));
+    }, el('b', { text: String(L.id).padStart(2, '0') }), el('span', { text: t(L.name) }), el('small', { text: locked ? t('Locked') : t(L.sub) }));
     grid.append(b);
   }
 }
@@ -287,22 +312,24 @@ function buildLevels() {
 // --- scores --------------------------------------------------------------------------------
 
 async function showScores(diff, highlight) {
+  const shown = st.shown = [diff, highlight];
   const tabs = $('#score-tabs');
   tabs.textContent = '';
   for (const d of DIFFICULTIES) {
     tabs.append(el('button', {
-      type: 'button', class: 'tab', role: 'tab', 'aria-selected': String(d.id === diff), text: d.label,
+      type: 'button', class: 'tab', role: 'tab', 'aria-selected': String(d.id === diff), text: t(d.label),
       onclick: () => { sound.play('uiMove'); showScores(d.id); },
     }));
   }
   const table = $('#score-table');
   table.textContent = '';
-  table.append(el('tr', {}, el('th', { text: '#' }), el('th', { text: 'Name' }), el('th', { text: 'Score', style: 'text-align:right' }),
-    el('th', { text: 'Sector' }), el('th', { class: 'opt', text: 'Kills' }), el('th', { class: 'opt', text: 'Hit %' }), el('th', { class: 'opt', text: 'Date' })));
+  table.append(el('tr', {}, el('th', { text: '#' }), el('th', { text: t('Name') }), el('th', { text: t('Score'), style: 'text-align:right' }),
+    el('th', { text: t('Sector') }), el('th', { class: 'opt', text: t('Kills') }), el('th', { class: 'opt', text: t('Hit %') }), el('th', { class: 'opt', text: t('Date') })));
   let list = null;
   try { list = (await api.scores(diff)).scores; } catch { list = null; }
+  if (shown !== st.shown) return; // another table was asked for meanwhile
   if (!list || !list.length) {
-    table.append(el('tr', {}, el('td', { class: 'empty', colspan: '7', text: list ? 'No scores yet. Be the first!' : 'High scores are not available offline.' })));
+    table.append(el('tr', {}, el('td', { class: 'empty', colspan: '7', text: list ? t('No scores yet. Be the first!') : t('High scores are not available offline.') })));
     return;
   }
   list.forEach((s, i) => {
@@ -310,7 +337,7 @@ async function showScores(diff, highlight) {
     table.append(el('tr', { class: me ? 'me' : '' },
       el('td', { class: 'rank', text: String(i + 1) }), el('td', { text: s.name }), el('td', { class: 'score', text: fmt(s.score) }),
       el('td', { text: (s.completed ? '★ ' : '') + s.level }), el('td', { class: 'opt', text: String(s.kills || 0) }),
-      el('td', { class: 'opt', text: (s.accuracy || 0) + '%' }), el('td', { class: 'opt', text: new Date(s.date).toLocaleDateString() })));
+      el('td', { class: 'opt', text: (s.accuracy || 0) + '%' }), el('td', { class: 'opt', text: new Date(s.date).toLocaleDateString(locale()) })));
   });
 }
 
@@ -319,34 +346,31 @@ async function showScores(diff, highlight) {
 function buildHelp() {
   const k = (a) => S.keys[a].filter(Boolean).map(store.keyName).map((n) => `<kbd>${n}</kbd>`).join(' ');
   $('#help-body').innerHTML = `
-    <h3>The battle</h3>
-    <p>You command a tank on an endless plain, seen through its periscope. Each sector asks you to destroy a number of
-    enemy vehicles; boss sectors also send a Goliath. Clear all twelve sectors to win the campaign.</p>
-    <h3>Driving</h3>
-    <p>${k('forward')} drive, ${k('back')} reverse, ${k('left')} ${k('right')} turn, ${k('fire')} fire, ${k('pause')} pause,
-    ${k('radar')} radar range, ${k('music')} music. Prefer the old twin-stick feel? Pick <b>Twin treads</b> in Settings → Controls:
-    ${k('leftFwd')}/${k('leftBack')} drive the left tread, ${k('rightFwd')}/${k('rightBack')} the right one.</p>
-    <p>Gamepad: left stick or D-pad drives, A / RB / RT fire, Y radar range, Start pause. On a phone or tablet, drag
-    anywhere on the left half of the screen to drive and hold <b>FIRE</b> on the right.</p>
-    <h3>Radar and sights</h3>
-    <p>The radar at the top shows everything around you; up is straight ahead and the wedge is your field of view. Contacts
-    light up when the sweep passes them. Red arrows at the screen edges point to enemies you cannot see. When an enemy is in
-    your sights they turn red: fire!</p>
-    <h3>Enemies</h3>
+    <h3>${t('The battle')}</h3>
+    <p>${t('You command a tank on an endless plain, seen through its periscope. Each sector asks you to destroy a number of enemy vehicles; boss sectors also send a Goliath. Clear all twelve sectors to win the campaign.')}</p>
+    <h3>${t('Driving')}</h3>
+    <p>${t('{forward} drive, {back} reverse, {left} {right} turn, {fire} fire, {pause} pause, {radar} radar range, {music} music.', {
+    forward: k('forward'), back: k('back'), left: k('left'), right: k('right'), fire: k('fire'), pause: k('pause'), radar: k('radar'), music: k('music'),
+  })}
+    ${t('Prefer the old twin-stick feel? Pick <b>Twin treads</b> in Settings → Controls: {leftFwd}/{leftBack} drive the left tread, {rightFwd}/{rightBack} the right one.', {
+    leftFwd: k('leftFwd'), leftBack: k('leftBack'), rightFwd: k('rightFwd'), rightBack: k('rightBack'),
+  })}</p>
+    <p>${t('Gamepad: left stick or D-pad drives, A / RB / RT fire, Y radar range, Start pause. On a phone or tablet, drag anywhere on the left half of the screen to drive and hold <b>FIRE</b> on the right.')}</p>
+    <h3>${t('Radar and sights')}</h3>
+    <p>${t('The radar at the top shows everything around you; up is straight ahead and the wedge is your field of view. Contacts light up when the sweep passes them. Red arrows at the screen edges point to enemies you cannot see. When an enemy is in your sights they turn red: fire!')}</p>
+    <h3>${t('Enemies')}</h3>
     <div class="foes">
-      <div class="foe"><b>Tank</b><br>The backbone of the enemy. One hit. 100 points.</div>
-      <div class="foe"><b>Raider</b><br>A fast hovering dart that circles close. One hit. 250 points.</div>
-      <div class="foe"><b>Heavy</b><br>Slow, twin-barrelled, takes two hits. 400 points.</div>
-      <div class="foe"><b>Missile</b><br>Weaves in fast and hops over obstacles. Shoot it or sidestep. 300 points.</div>
-      <div class="foe"><b>Saucer</b><br>Harmless and elusive. Shoot it for 500 points and a power-up.</div>
-      <div class="foe"><b>Goliath</b><br>The boss. Many hits, three shells at a time. 3000 points.</div>
+      <div class="foe"><b>${t('Tank')}</b><br>${t('The backbone of the enemy. One hit. 100 points.')}</div>
+      <div class="foe"><b>${t('Raider')}</b><br>${t('A fast hovering dart that circles close. One hit. 250 points.')}</div>
+      <div class="foe"><b>${t('Heavy')}</b><br>${t('Slow, twin-barrelled, takes two hits. 400 points.')}</div>
+      <div class="foe"><b>${t('Missile')}</b><br>${t('Weaves in fast and hops over obstacles. Shoot it or sidestep. 300 points.')}</div>
+      <div class="foe"><b>${t('Saucer')}</b><br>${t('Harmless and elusive. Shoot it for 500 points and a power-up.')}</div>
+      <div class="foe"><b>${t('Goliath')}</b><br>${t('The boss. Many hits, three shells at a time. 3000 points.')}</div>
     </div>
-    <h3>Power-ups</h3>
-    <p><b class="c-good">Green</b>: shield (absorbs one hit, up to three). <b class="c-special">Yellow</b>:
-    rapid fire for 14 seconds. <b>White</b>: an extra tank. Drive into them to collect them.</p>
-    <h3>Scoring</h3>
-    <p>Points depend on the difficulty (from ×0.5 on Super Easy to ×3 on Insane). Clearing a sector earns a sector bonus, an
-    accuracy bonus and a time bonus. The best ten scores of every difficulty make the Top 10.</p>`;
+    <h3>${t('Power-ups')}</h3>
+    <p>${t('<b class="c-good">Green</b>: shield (absorbs one hit, up to three). <b class="c-special">Yellow</b>: rapid fire for 14 seconds. <b>White</b>: an extra tank. Drive into them to collect them.')}</p>
+    <h3>${t('Scoring')}</h3>
+    <p>${t('Points depend on the difficulty (from ×0.5 on Super Easy to ×3 on Insane). Clearing a sector earns a sector bonus, an accuracy bonus and a time bonus. The best ten scores of every difficulty make the Top 10.')}</p>`;
 }
 
 // --- settings screen ------------------------------------------------------------------------
@@ -372,21 +396,24 @@ function select(options, value, onchange) {
   return s;
 }
 
+const QUALITY = { low: N_('Low'), medium: N_('Medium'), high: N_('High') };
+
 function buildSettings(tab) {
-  for (const t of $$('#settings-tabs .tab')) {
-    t.setAttribute('aria-selected', String(t.dataset.tab === tab));
-    t.onclick = () => { sound.play('uiMove'); buildSettings(t.dataset.tab); };
+  st.tab = tab;
+  for (const b of $$('#settings-tabs .tab')) {
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    b.onclick = () => { sound.play('uiMove'); buildSettings(b.dataset.tab); };
   }
   const body = $('#settings-body');
   body.textContent = '';
   if (tab === 'controls') {
-    body.append(row('Control scheme', 'Simple: forward/back and turn. Twin treads: each tread on its own keys or stick.',
-      select([['simple', 'Simple'], ['twin', 'Twin treads']], S.scheme, (v) => { S.scheme = v; buildSettings('controls'); })));
-    body.append(el('div', { class: 'section-title', text: 'Keys (click, then press a key)' }));
+    body.append(row(t('Control scheme'), t('Simple: forward/back and turn. Twin treads: each tread on its own keys or stick.'),
+      select([['simple', t('Simple')], ['twin', t('Twin treads')]], S.scheme, (v) => { S.scheme = v; buildSettings('controls'); })));
+    body.append(el('div', { class: 'section-title', text: t('Keys (click, then press a key)') }));
     const keys = el('div', { class: 'keys' });
     for (const a of store.ACTIONS) {
       if (a.group === 'twin' && S.scheme !== 'twin') continue;
-      const r = el('div', { class: 'keyrow' }, el('span', { text: a.label }));
+      const r = el('div', { class: 'keyrow' }, el('span', { text: t(a.label) }));
       for (let slot = 0; slot < 2; slot++) {
         const b = el('button', { type: 'button', class: 'kbtn', text: store.keyName(S.keys[a.id][slot]) });
         b.addEventListener('click', () => {
@@ -408,66 +435,66 @@ function buildSettings(tab) {
       keys.append(r);
     }
     body.append(keys);
-    body.append(row('Reset keys', 'Back to WASD / arrows, Space to fire.', el('button', {
-      type: 'button', class: 'btn', text: 'Reset', onclick: () => { S.keys = JSON.parse(JSON.stringify(store.DEFAULT_KEYS)); applySettings(); buildSettings('controls'); },
+    body.append(row(t('Reset keys'), t('Back to WASD / arrows, Space to fire.'), el('button', {
+      type: 'button', class: 'btn', text: t('Reset'), onclick: () => { S.keys = JSON.parse(JSON.stringify(store.DEFAULT_KEYS)); applySettings(); buildSettings('controls'); },
     })));
-    body.append(el('div', { class: 'section-title', text: 'Touch and gamepad' }));
-    body.append(row('Touch controls', 'Virtual stick and fire button for phones and tablets.',
-      select([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], S.touch, (v) => { S.touch = v; })));
-    body.append(row('Touch control size', null, slider(0.75, 1.5, 0.05, S.touchSize, (v) => { S.touchSize = v; })));
-    body.append(row('Left-handed', 'Fire button on the left, stick on the right.', sw(S.leftHanded, (v) => { S.leftHanded = v; })));
-    body.append(row('Vibration', 'Rumble on hits (gamepads and phones).', sw(S.haptics, (v) => { S.haptics = v; })));
-    body.append(el('p', { class: 'sub', text: 'Gamepads work without setup: left stick / D-pad drive, A, RB or RT fire, Y radar, Start pause. With twin treads, each stick drives one tread.' }));
+    body.append(el('div', { class: 'section-title', text: t('Touch and gamepad') }));
+    body.append(row(t('Touch controls'), t('Virtual stick and fire button for phones and tablets.'),
+      select([['auto', t('Automatic')], ['on', t('Always')], ['off', t('Never')]], S.touch, (v) => { S.touch = v; })));
+    body.append(row(t('Touch control size'), null, slider(0.75, 1.5, 0.05, S.touchSize, (v) => { S.touchSize = v; })));
+    body.append(row(t('Left-handed'), t('Fire button on the left, stick on the right.'), sw(S.leftHanded, (v) => { S.leftHanded = v; })));
+    body.append(row(t('Vibration'), t('Rumble on hits (gamepads and phones).'), sw(S.haptics, (v) => { S.haptics = v; })));
+    body.append(el('p', { class: 'sub', text: t('Gamepads work without setup: left stick / D-pad drive, A, RB or RT fire, Y radar, Start pause. With twin treads, each stick drives one tread.') }));
   } else if (tab === 'look') {
-    body.append(el('div', { class: 'section-title', text: 'Theme' }));
+    body.append(el('div', { class: 'section-title', text: t('Theme') }));
     const themes = el('div', { class: 'themes', role: 'radiogroup' });
     const addTheme = (id, label, sw1, sw2) => themes.append(el('button', {
       type: 'button', class: 'theme', role: 'radio', 'aria-checked': String(S.theme === id),
       onclick: () => { S.theme = id; applySettings(); buildSettings('look'); sound.play('uiMove'); },
     }, el('i', { style: `background:linear-gradient(135deg, ${sw1} 45%, ${sw2} 55%)` }), label));
-    addTheme('auto', 'Per sector', '#ff4fd8', '#4ff7ff');
-    for (const [id, t] of Object.entries(THEMES)) addTheme(id, t.label, t.swatch[0], t.swatch[1]);
+    addTheme('auto', t('Per sector'), '#ff4fd8', '#4ff7ff');
+    for (const [id, th] of Object.entries(THEMES)) addTheme(id, t(th.label), th.swatch[0], th.swatch[1]);
     body.append(themes);
-    body.append(row('Custom colours', 'Override the theme with your own colours.', sw(S.custom.enabled, (v) => { S.custom.enabled = v; buildSettings('look'); })));
+    body.append(row(t('Custom colours'), t('Override the theme with your own colours.'), sw(S.custom.enabled, (v) => { S.custom.enabled = v; buildSettings('look'); })));
     if (S.custom.enabled) {
-      for (const [k, l] of [['line', 'Scenery lines'], ['enemy', 'Enemies'], ['hud', 'HUD and radar'], ['horizon', 'Horizon']]) {
+      for (const [k, l] of [['line', t('Scenery lines')], ['enemy', t('Enemies')], ['hud', t('HUD and radar')], ['horizon', t('Horizon')]]) {
         const c = el('input', { type: 'color', value: S.custom[k] });
         c.addEventListener('input', () => { S.custom[k] = c.value; applySettings(); });
         body.append(row(l, null, c));
       }
     }
-    body.append(el('div', { class: 'section-title', text: 'Graphics' }));
-    body.append(row('Quality', `Automatic lowers the detail when the frame rate drops (now: ${renderer.quality}).`,
-      select([['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], S.quality, (v) => { S.quality = v; })));
-    body.append(row('Glow', 'Bloom around the vector lines.', slider(0, 2, 0.1, S.bloom, (v) => { S.bloom = v; })));
-    body.append(row('Field of view', null, slider(55, 100, 1, S.fov, (v) => { S.fov = v; })));
-    body.append(row('See-through wireframes', 'Like the old vector displays: no hidden-line removal.', sw(S.xray, (v) => { S.xray = v; })));
-    body.append(row('Gun barrel in view', null, sw(S.cockpit, (v) => { S.cockpit = v; })));
-    body.append(row('Scanlines', null, sw(S.scanlines, (v) => { S.scanlines = v; })));
-    body.append(row('Vignette', null, sw(S.vignette, (v) => { S.vignette = v; })));
-    body.append(row('Screen shake', null, sw(S.shake, (v) => { S.shake = v; })));
-    body.append(row('Show frame rate', null, sw(S.showFps, (v) => { S.showFps = v; })));
+    body.append(el('div', { class: 'section-title', text: t('Graphics') }));
+    body.append(row(t('Quality'), t('Automatic lowers the detail when the frame rate drops (now: {quality}).', { quality: t(QUALITY[renderer.quality]).toLowerCase() }),
+      select([['auto', t('Automatic')], ['low', t('Low')], ['medium', t('Medium')], ['high', t('High')]], S.quality, (v) => { S.quality = v; })));
+    body.append(row(t('Glow'), t('Bloom around the vector lines.'), slider(0, 2, 0.1, S.bloom, (v) => { S.bloom = v; })));
+    body.append(row(t('Field of view'), null, slider(55, 100, 1, S.fov, (v) => { S.fov = v; })));
+    body.append(row(t('See-through wireframes'), t('Like the old vector displays: no hidden-line removal.'), sw(S.xray, (v) => { S.xray = v; })));
+    body.append(row(t('Gun barrel in view'), null, sw(S.cockpit, (v) => { S.cockpit = v; })));
+    body.append(row(t('Scanlines'), null, sw(S.scanlines, (v) => { S.scanlines = v; })));
+    body.append(row(t('Vignette'), null, sw(S.vignette, (v) => { S.vignette = v; })));
+    body.append(row(t('Screen shake'), null, sw(S.shake, (v) => { S.shake = v; })));
+    body.append(row(t('Show frame rate'), null, sw(S.showFps, (v) => { S.showFps = v; })));
   } else if (tab === 'sound') {
-    body.append(row('Music', 'A different track for every sector.', sw(S.music, (v) => { S.music = v; })));
-    body.append(row('Sound effects', null, sw(S.sounds, (v) => { S.sounds = v; })));
-    body.append(row('Master volume', null, slider(0, 1, 0.05, S.vol.master, (v) => { S.vol.master = v; })));
-    body.append(row('Music volume', null, slider(0, 1, 0.05, S.vol.music, (v) => { S.vol.music = v; })));
-    body.append(row('Effects volume', null, slider(0, 1, 0.05, S.vol.sfx, (v) => { S.vol.sfx = v; sound.play('fire'); })));
+    body.append(row(t('Music'), t('A different track for every sector.'), sw(S.music, (v) => { S.music = v; })));
+    body.append(row(t('Sound effects'), null, sw(S.sounds, (v) => { S.sounds = v; })));
+    body.append(row(t('Master volume'), null, slider(0, 1, 0.05, S.vol.master, (v) => { S.vol.master = v; })));
+    body.append(row(t('Music volume'), null, slider(0, 1, 0.05, S.vol.music, (v) => { S.vol.music = v; })));
+    body.append(row(t('Effects volume'), null, slider(0, 1, 0.05, S.vol.sfx, (v) => { S.vol.sfx = v; sound.play('fire'); })));
   } else if (tab === 'game') {
-    body.append(row('Default difficulty', null,
-      select(DIFFICULTIES.map((d) => [d.id, d.label]), st.diff, (v) => setDifficulty(v))));
-    body.append(row('Sector tips', 'Show a hint when a sector starts.', sw(S.tips, (v) => { S.tips = v; })));
-    const name = el('input', { type: 'text', maxlength: '16', value: S.name, placeholder: 'Commander' });
+    body.append(row(t('Default difficulty'), null,
+      select(DIFFICULTIES.map((d) => [d.id, t(d.label)]), st.diff, (v) => setDifficulty(v))));
+    body.append(row(t('Sector tips'), t('Show a hint when a sector starts.'), sw(S.tips, (v) => { S.tips = v; })));
+    const name = el('input', { type: 'text', maxlength: '16', value: S.name, placeholder: t('Commander') });
     name.addEventListener('change', () => { S.name = name.value.trim().slice(0, 16); applySettings(); });
-    body.append(row('Player name', 'Used for the Top 10.', name));
+    body.append(row(t('Player name'), t('Used for the Top 10.'), name));
     if (document.fullscreenEnabled && window.self === window.top) {
-      body.append(row('Full screen', null, el('button', { type: 'button', class: 'btn', text: 'Toggle', onclick: toggleFullscreen })));
+      body.append(row(t('Full screen'), null, el('button', { type: 'button', class: 'btn', text: t('Toggle'), onclick: toggleFullscreen })));
     }
-    body.append(row('Reset progress', 'Lock all sectors again.', el('button', {
-      type: 'button', class: 'btn danger', text: 'Reset', onclick: () => { store.resetProgress(); toast('Progress reset'); },
+    body.append(row(t('Reset progress'), t('Lock all sectors again.'), el('button', {
+      type: 'button', class: 'btn danger', text: t('Reset'), onclick: () => { store.resetProgress(); toast(t('Progress reset')); },
     })));
-    body.append(row('Reset all settings', null, el('button', {
-      type: 'button', class: 'btn danger', text: 'Reset', onclick: () => { S = store.reset(cfg); input.s = S; applySettings(); buildSettings('game'); toast('Settings reset'); },
+    body.append(row(t('Reset all settings'), null, el('button', {
+      type: 'button', class: 'btn danger', text: t('Reset'), onclick: () => { S = { ...store.reset(cfg), lang: S.lang }; input.s = S; applySettings(); buildSettings('game'); toast(t('Settings reset')); },
     })));
   }
 }
@@ -493,7 +520,7 @@ function onAction(a, arg, ev) {
   }
   if (a === 'music') { toggleMusic(); return; }
   if (a === 'radar') {
-    if (st.mode === 'play') { const r = input.nextRadarRange(); S.radarRange = r; applySettings(); toast(`Radar range ${r} m`); }
+    if (st.mode === 'play') { const r = input.nextRadarRange(); S.radarRange = r; applySettings(); toast(t('Radar range {n} m', { n: r })); }
     return;
   }
   if (a !== 'nav' || !st.screen) return;
@@ -583,10 +610,14 @@ function pause() {
   sound.play('pause');
   music.duck(true);
   input.releaseAll();
-  const g = st.game;
-  $('#pause-sub').textContent = `Sector ${g.levelNo} · ${g.level.name} · ${difficulty(st.diff).label}`;
+  pauseSub();
   showScreen('pause');
   updateTouch();
+}
+
+function pauseSub() {
+  const g = st.game;
+  $('#pause-sub').textContent = `${t('Sector {n}', { n: g.levelNo })} · ${t(g.level.name)} · ${t(difficulty(st.diff).label)}`;
 }
 
 function resume() {
@@ -674,20 +705,20 @@ function handleEvents(g, events, live) {
       }
       case 'kill':
         if (live && e.points) popup(e, '+' + fmt(e.points));
-        if (live && e.kind === 'boss') { setStatus('GOLIATH DESTROYED', 2.5); renderer.flash = 0.6; renderer.flashColor = '#ffffff'; }
+        if (live && e.kind === 'boss') { setStatus(N_('GOLIATH DESTROYED'), 2.5); renderer.flash = 0.6; renderer.flashColor = '#ffffff'; }
         break;
-      case 'armor': if (live) { sound.play('armor', pos(e)); if (e.kind === 'heavy') setStatus('ARMOUR HIT', 1); } break;
+      case 'armor': if (live) { sound.play('armor', pos(e)); if (e.kind === 'heavy') setStatus(N_('ARMOUR HIT'), 1); } break;
       case 'ricochet': if (live && pos(e).dist < 150) sound.play('ricochet', pos(e)); break;
       case 'blocked': if (live) sound.play('blocked'); break;
       case 'spawn':
         if (live && isFighter(e.kind)) sound.play('spawn', pos(e));
         break;
-      case 'saucer': if (live) { sound.play('saucer'); setStatus('UNKNOWN CONTACT', 2); } break;
+      case 'saucer': if (live) { sound.play('saucer'); setStatus(N_('UNKNOWN CONTACT'), 2); } break;
       case 'missile': if (live) sound.play('missile'); break;
       case 'bossSpawn':
         if (live) {
           sound.play('bossSpawn');
-          setStatus(e.count > 1 ? 'WARNING · TWIN GOLIATHS' : 'WARNING · GOLIATH APPROACHING', 3.5);
+          setStatus(e.count > 1 ? N_('WARNING · TWIN GOLIATHS') : N_('WARNING · GOLIATH APPROACHING'), 3.5);
           renderer.shake = 0.6;
         }
         break;
@@ -706,19 +737,19 @@ function handleEvents(g, events, live) {
         renderer.flashColor = '#ffffff';
         break;
       case 'shieldHit':
-        if (live) { sound.play('shieldHit'); input.rumble(200, 0.7); setStatus('SHIELD HIT', 1.2); }
+        if (live) { sound.play('shieldHit'); input.rumble(200, 0.7); setStatus(N_('SHIELD HIT'), 1.2); }
         renderer.hurt = 0.6;
         renderer.shake = 0.7;
         break;
       case 'respawn':
         renderer.clearCracks();
         st.bootT = 0;
-        if (live) { sound.play('respawn'); music.duck(false); setStatus('ARMOUR RESTORED', 1.5); }
+        if (live) { sound.play('respawn'); music.duck(false); setStatus(N_('ARMOUR RESTORED'), 1.5); }
         break;
       case 'powerup':
         if (live) {
           sound.play('powerup');
-          setStatus({ shield: 'SHIELD UP', rapid: 'RAPID FIRE', life: 'EXTRA TANK' }[e.kind], 2);
+          setStatus({ shield: N_('SHIELD UP'), rapid: N_('RAPID FIRE'), life: N_('EXTRA TANK') }[e.kind], 2);
           if (e.kind === 'life') buildLives();
         }
         break;
@@ -738,7 +769,7 @@ function handleEvents(g, events, live) {
       case 'levelClear':
         if (live) {
           sound.play('clear');
-          setStatus('SECTOR CLEARED', 3);
+          setStatus(N_('SECTOR CLEARED'), 3);
           music.duck(true);
           if (!e.last) store.unlock(st.diff, e.level + 1);
           clearTimeout(st.cardTimer);
@@ -748,7 +779,7 @@ function handleEvents(g, events, live) {
       case 'gameOver':
         if (live && !e.won) {
           sound.play('gameOver');
-          setStatus('GAME OVER', 5);
+          setStatus(N_('GAME OVER'), 5);
           clearTimeout(st.cardTimer);
           st.cardTimer = setTimeout(() => { st.mode = 'card'; gameOverCard(false); }, 2200);
         }
@@ -760,10 +791,10 @@ function handleEvents(g, events, live) {
 function showBanner(g) {
   const b = $('#banner');
   const L = g.level;
-  $('#banner-kicker').textContent = `Sector ${L.id} of ${LEVEL_COUNT}`;
-  $('#banner-title').textContent = L.name;
-  $('#banner-sub').textContent = L.sub.split('·')[1]?.trim() || '';
-  $('#banner-tip').textContent = S.tips ? L.tip : '';
+  $('#banner-kicker').textContent = t('Sector {n} of {total}', { n: L.id, total: LEVEL_COUNT });
+  $('#banner-title').textContent = t(L.name);
+  $('#banner-sub').textContent = t(L.sub);
+  $('#banner-tip').textContent = S.tips ? t(L.tip) : '';
   b.classList.add('hidden');
   void b.offsetWidth; // restart the animation
   b.classList.remove('hidden');
@@ -783,19 +814,21 @@ function popup(e, text) {
 }
 
 function toast(text) {
-  const t = $('#toast');
-  t.textContent = text;
-  t.classList.remove('hidden');
+  const box = $('#toast');
+  box.textContent = text;
+  box.classList.remove('hidden');
   clearTimeout(st.toastT);
-  st.toastT = setTimeout(() => t.classList.add('hidden'), 2200);
+  st.toastT = setTimeout(() => box.classList.add('hidden'), 2200);
 }
 
+// text: the English text; updateHud() translates it
 function setStatus(text, secs) { st.statusMsg = text; st.statusUntil = st.time + secs; }
 
 // --- cards ----------------------------------------------------------------------------------------
 
+/** title and the labels of the buttons are functions that return the text. */
 function card(title, body, buttons) {
-  $('#card-title').textContent = title;
+  liveText($('#card-title'), title);
   const b = $('#card-body');
   b.textContent = '';
   b.append(...body);
@@ -815,8 +848,8 @@ function clearCard(e) {
   sound.quiet();
   const tally = el('div', { class: 'tally' });
   const lines = [
-    ['Sector bonus', e.bonus.sector], ['Accuracy ' + Math.round(e.accuracy * 100) + '%', e.bonus.accuracy],
-    ['Time ' + Math.round(e.time) + ' s', e.bonus.time],
+    [() => t('Sector bonus'), e.bonus.sector], [() => t('Accuracy {n}%', { n: Math.round(e.accuracy * 100) }), e.bonus.accuracy],
+    [() => t('Time {n} s', { n: Math.round(e.time) }), e.bonus.time],
   ];
   const spans = [];
   for (const [k] of lines) {
@@ -825,16 +858,16 @@ function clearCard(e) {
     spans.push(v);
   }
   const tv = el('span', { class: 'total', text: fmt(g.score - e.total) });
-  tally.append(el('span', { class: 'total', text: 'Score' }), tv);
+  tally.append(el('span', { class: 'total', text: () => t('Score') }), tv);
   // count up
-  let t = 0;
+  let part = 0;
   const from = g.score - e.total;
   const iv = setInterval(() => {
-    t = Math.min(1, t + 0.04);
-    lines.forEach(([, v], i) => { spans[i].textContent = '+' + fmt(v * t); });
-    tv.textContent = fmt(from + e.total * t);
+    part = Math.min(1, part + 0.04);
+    lines.forEach(([, v], i) => { spans[i].textContent = '+' + fmt(v * part); });
+    tv.textContent = fmt(from + e.total * part);
     if (Math.random() < 0.5) sound.play('tally');
-    if (t >= 1) clearInterval(iv);
+    if (part >= 1) clearInterval(iv);
   }, 30);
   const next = () => {
     clearInterval(iv);
@@ -852,9 +885,9 @@ function clearCard(e) {
     sound.play('start');
     handleEvents(g, g.drain(), true);
   };
-  card(e.last ? 'Final sector cleared' : `Sector ${e.level} cleared`,
-    [el('p', { class: 'card-text', text: e.last ? 'The Core has fallen.' : `Next: ${levelDef(e.level + 1).name}` }), tally],
-    [[e.last ? 'Victory ▶' : 'Next sector ▶', next, true], ['Quit to title', () => { clearInterval(iv); quitGame(); }]]);
+  card(() => (e.last ? t('Final sector cleared') : t('Sector {n} cleared', { n: e.level })),
+    [el('p', { class: 'card-text', text: () => (e.last ? t('The Core has fallen.') : t('Next: {name}', { name: t(levelDef(e.level + 1).name) })) }), tally],
+    [[() => (e.last ? t('Victory ▶') : t('Next sector ▶')), next, true], [() => t('Quit to title'), () => { clearInterval(iv); quitGame(); }]]);
 }
 
 async function gameOverCard(won, abandoned = false) {
@@ -866,18 +899,17 @@ async function gameOverCard(won, abandoned = false) {
   const score = g.score;
   const acc = Math.round(g.accuracy() * 100);
   const stats = el('div', { class: 'tally' },
-    el('span', { text: 'Sector reached' }), el('span', { text: `${g.levelNo} · ${g.level.name}` }),
-    el('span', { text: 'Enemies destroyed' }), el('span', { text: String(g.stats.kills) }),
-    el('span', { text: 'Accuracy' }), el('span', { text: acc + '%' }),
-    el('span', { text: 'Difficulty' }), el('span', { text: difficulty(st.diff).label }));
-  const title = won ? 'Campaign complete!' : abandoned ? 'Battle abandoned' : 'Game over';
+    el('span', { text: () => t('Sector reached') }), el('span', { text: () => `${g.levelNo} · ${t(g.level.name)}` }),
+    el('span', { text: () => t('Enemies destroyed') }), el('span', { text: String(g.stats.kills) }),
+    el('span', { text: () => t('Accuracy') }), el('span', { text: acc + '%' }),
+    el('span', { text: () => t('Difficulty') }), el('span', { text: () => t(difficulty(st.diff).label) }));
+  const title = () => (won ? t('Campaign complete!') : abandoned ? t('Battle abandoned') : t('Game over'));
   const again = () => startGame(1);
-  const buttons = [['Play again', again, true], ['Top 10', () => { showScores(st.diff, st.lastRank); showScreen('scores', true); }], ['Title', toTitle]];
+  const buttons = [[() => t('Play again'), again, true], [() => t('Top 10'), () => { showScores(st.diff, st.lastRank); showScreen('scores', true); }], [() => t('Title'), toTitle]];
   let qualifies = false;
   if (online && st.token && score > 0) {
     try {
-      const t = await api.scores(st.diff);
-      const list = t.scores || [];
+      const list = (await api.scores(st.diff)).scores || [];
       qualifies = list.length < (cfg.perTable || 10) || score > list[list.length - 1].score;
     } catch { qualifies = false; }
   }
@@ -886,7 +918,8 @@ async function gameOverCard(won, abandoned = false) {
     completed: !!won, token: st.token,
   };
   if (qualifies) {
-    const inp = el('input', { type: 'text', maxlength: '16', value: S.name || '', placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'nickname' });
+    const inp = el('input', { type: 'text', maxlength: '16', value: S.name || '', autocomplete: 'nickname' });
+    nameHint(inp);
     const save = async () => {
       const name = inp.value.trim();
       if (!name) { inp.focus(); return; }
@@ -897,9 +930,9 @@ async function gameOverCard(won, abandoned = false) {
       gameOverDone(title, score, stats, buttons);
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-    card(title, [el('div', { class: 'big-score', text: fmt(score) }), el('p', { class: 'card-text', text: 'A new Top 10 score! Enter your name:' }),
+    card(title, [el('div', { class: 'big-score', text: fmt(score) }), el('p', { class: 'card-text', text: () => t('A new Top 10 score! Enter your name:') }),
       el('div', { class: 'name-entry' }, inp), stats],
-    [['Save score', save, true], ['Skip', () => { sub.name = S.name || 'Commander'; submit(sub); st.token = null; gameOverDone(title, score, stats, buttons); }]]);
+    [[() => t('Save score'), save, true], [() => t('Skip'), () => { sub.name = S.name || 'Commander'; submit(sub); st.token = null; gameOverDone(title, score, stats, buttons); }]]);
     setTimeout(() => inp.focus(), 60);
     return;
   }
@@ -912,8 +945,15 @@ async function gameOverCard(won, abandoned = false) {
   gameOverDone(title, score, stats, buttons);
 }
 
+function nameHint(inp) {
+  inp.placeholder = t('Your name');
+  inp.setAttribute('aria-label', t('Your name'));
+}
+
 function gameOverDone(title, score, stats, buttons) {
-  const msg = st.lastRank && st.lastRank.rank ? `Rank #${st.lastRank.rank} on ${difficulty(st.diff).label}!` : online ? '' : 'Offline: the score was not saved.';
+  const rank = st.lastRank && st.lastRank.rank;
+  const msg = rank ? () => t('Rank #{n} on {difficulty}!', { n: rank, difficulty: t(difficulty(st.diff).label) })
+    : online ? null : () => t('Offline: the score was not saved.');
   card(title, [el('div', { class: 'big-score', text: fmt(score) }), msg ? el('p', { class: 'card-text', text: msg }) : null, stats].filter(Boolean), buttons);
 }
 
@@ -924,7 +964,7 @@ async function submit(sub) {
     st.lastRank = r.accepted ? { rank: r.rank } : null;
     refreshBest();
   } catch (err) {
-    toast('Could not save the score: ' + err.message);
+    toast(t('Could not save the score: {error}', { error: t(err.message) }));
   }
 }
 
@@ -955,7 +995,7 @@ function updateHud(g) {
     const best = Math.max(g.score, st.best[st.diff]?.score || 0);
     $('#hud-best').textContent = fmt(best);
   }
-  const lvl = `Sector ${g.levelNo} · ${g.level.name}`;
+  const lvl = `${t('Sector {n}', { n: g.levelNo })} · ${t(g.level.name)}`;
   if (h.lvl !== lvl) { $('#hud-level').textContent = lvl; h.lvl = lvl; }
   const tg = `${Math.min(g.killed, g.quota)}/${g.quota}` + (g.bossTotal ? ` ☠${g.bossKilled}/${g.bossTotal}` : '');
   if (h.tg !== tg) { $('#hud-targets').textContent = tg; h.tg = tg; }
@@ -964,8 +1004,8 @@ function updateHud(g) {
   if (h.pw !== pw) {
     const box = $('#hud-power');
     box.textContent = '';
-    if (p.shield) box.append(el('span', { class: 'shield', text: 'SHIELD ×' + p.shield }));
-    if (p.rapid > 0) box.append(el('span', { class: 'rapid', text: 'RAPID ' + Math.ceil(p.rapid) }));
+    if (p.shield) box.append(el('span', { class: 'shield', text: t('SHIELD ×{n}', { n: p.shield }) }));
+    if (p.rapid > 0) box.append(el('span', { class: 'rapid', text: t('RAPID {n}', { n: Math.ceil(p.rapid) }) }));
     h.pw = pw;
   }
   // boss health
@@ -975,7 +1015,7 @@ function updateHud(g) {
     const hp = bosses.reduce((a, b) => a + b.hp, 0), max = bosses.reduce((a, b) => a + b.maxHp, 0);
     bar.classList.remove('hidden');
     $('#boss-fill').style.width = (100 * hp / max).toFixed(1) + '%';
-    bar.firstElementChild.textContent = bosses.some((b) => b.prime) ? 'GOLIATH PRIME' : bosses.length > 1 ? 'TWIN GOLIATHS' : 'GOLIATH';
+    bar.firstElementChild.textContent = bosses.some((b) => b.prime) ? t('GOLIATH PRIME') : bosses.length > 1 ? t('TWIN GOLIATHS') : t('GOLIATH');
   } else bar.classList.add('hidden');
   // status line
   let text = '', cls = '';
@@ -985,18 +1025,18 @@ function updateHud(g) {
     const half = Math.atan((renderer.w / 2) / renderer.cam.f);
     const missile = rel.find((r) => r.e.kind === 'missile' && r.dist < 200);
     const fighters = rel.filter((r) => isFighter(r.e.kind)).sort((a, b) => a.dist - b.dist);
-    if (missile) { text = 'MISSILE INBOUND'; cls = 'danger blink'; }
-    else if (renderer.target && renderer.target.e.kind !== 'saucer') { text = 'TARGET IN SIGHTS'; cls = 'danger'; }
-    else if (p.blocked > 0) text = 'PATH BLOCKED';
+    if (missile) { text = N_('MISSILE INBOUND'); cls = 'danger blink'; }
+    else if (renderer.target && renderer.target.e.kind !== 'saucer') { text = N_('TARGET IN SIGHTS'); cls = 'danger'; }
+    else if (p.blocked > 0) text = N_('PATH BLOCKED');
     else if (fighters.length && fighters.every((f) => Math.abs(f.rel) > half)) {
       const f = fighters[0];
-      text = Math.abs(f.rel) > 2.3 ? 'ENEMY BEHIND' : f.rel < 0 ? 'ENEMY TO THE LEFT' : 'ENEMY TO THE RIGHT';
-      if (f.dist > 260) text = 'ENEMY FAR ' + (f.rel < 0 ? 'LEFT' : 'RIGHT');
+      text = Math.abs(f.rel) > 2.3 ? N_('ENEMY BEHIND') : f.rel < 0 ? N_('ENEMY TO THE LEFT') : N_('ENEMY TO THE RIGHT');
+      if (f.dist > 260) text = f.rel < 0 ? N_('ENEMY FAR LEFT') : N_('ENEMY FAR RIGHT');
     }
   }
   if (h.status !== text + cls) {
     const s = $('#status');
-    s.textContent = text;
+    s.textContent = t(text);
     s.className = 'status ' + cls;
     h.status = text + cls;
   }

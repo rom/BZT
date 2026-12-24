@@ -363,3 +363,15 @@ button, input, select { font: inherit; color: inherit; }
   .logo-mark, .banner, .screen.on, .pop { animation: none !important; }
 }
 .c-good { color: var(--good); } .c-special { color: var(--special); }
+
+/* The language flags (flags.css) have the top right corner: the HUD moves
+   left of them, and panels start below them where they are as wide as the
+   screen. */
+.flags-on #hud { padding-right: calc(var(--pad) + var(--sar) + 80px); }
+.flags-on .hud-buttons { right: calc(var(--pad) + var(--sar) + 80px); }
+@media (max-width: 1100px) and (min-height: 501px) {
+  .panel { padding-top: calc(52px + var(--sat)); }
+}
+@media (max-width: 1100px) and (max-height: 500px) {
+  .panel > * { max-width: calc(100vw - 184px - 2 * var(--sar)); }
+}

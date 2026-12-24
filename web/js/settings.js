@@ -1,22 +1,24 @@
 // Player settings and campaign progress, kept in localStorage.
 
+import { N_, t } from './i18n.js';
+
 const KEY = 'bzt.settings.v1';
 const PROGRESS = 'bzt.progress.v1';
 
 /** Remappable actions, in the order they are shown in the settings. */
 export const ACTIONS = [
-  { id: 'forward', label: 'Drive forward', group: 'drive' },
-  { id: 'back', label: 'Reverse', group: 'drive' },
-  { id: 'left', label: 'Turn left', group: 'drive' },
-  { id: 'right', label: 'Turn right', group: 'drive' },
-  { id: 'fire', label: 'Fire', group: 'drive' },
-  { id: 'leftFwd', label: 'Left tread forward', group: 'twin' },
-  { id: 'leftBack', label: 'Left tread back', group: 'twin' },
-  { id: 'rightFwd', label: 'Right tread forward', group: 'twin' },
-  { id: 'rightBack', label: 'Right tread back', group: 'twin' },
-  { id: 'pause', label: 'Pause / menu', group: 'other' },
-  { id: 'radar', label: 'Radar range', group: 'other' },
-  { id: 'music', label: 'Music on/off', group: 'other' },
+  { id: 'forward', label: N_('Drive forward'), group: 'drive' },
+  { id: 'back', label: N_('Reverse'), group: 'drive' },
+  { id: 'left', label: N_('Turn left'), group: 'drive' },
+  { id: 'right', label: N_('Turn right'), group: 'drive' },
+  { id: 'fire', label: N_('Fire'), group: 'drive' },
+  { id: 'leftFwd', label: N_('Left tread forward'), group: 'twin' },
+  { id: 'leftBack', label: N_('Left tread back'), group: 'twin' },
+  { id: 'rightFwd', label: N_('Right tread forward'), group: 'twin' },
+  { id: 'rightBack', label: N_('Right tread back'), group: 'twin' },
+  { id: 'pause', label: N_('Pause / menu'), group: 'other' },
+  { id: 'radar', label: N_('Radar range'), group: 'other' },
+  { id: 'music', label: N_('Music on/off'), group: 'other' },
 ];
 
 export const DEFAULT_KEYS = {
@@ -62,6 +64,7 @@ export function defaults(server = {}) {
     radarRange: 220,
     tips: true,
     name: '',
+    lang: '', // en | sv | '' = as the browser
   };
 }
 
@@ -117,7 +120,7 @@ export function resetProgress() {
 export function keyName(code) {
   if (!code) return '—';
   const m = {
-    Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+    Space: t('Space'), ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
     ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift',
     AltLeft: 'L-Alt', AltRight: 'R-Alt', Escape: 'Esc', Enter: 'Enter', Backspace: '⌫', Tab: 'Tab',
   };
